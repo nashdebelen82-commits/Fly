@@ -1,0 +1,132 @@
+--// Optimized Mobile + PC Fly Script
+--// Place inside StarterPlayerScripts (LocalScript)
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local root = character:WaitForChild("HumanoidRootPart")
+local camera = workspace.CurrentCamera
+
+--// SETTINGS
+local FLY_SPEED = 60
+local CONTROL_MULTIPLIER = 1
+local MOBILE_BUTTON_POSITION = UDim2.new(0.85, 0, 0.7, 0)
+
+--// VARIABLES
+local flying = false
+local bodyVelocity
+local bodyGyro
+local control = {F = 0, B = 0, L = 0, R = 0, U = 0, D = 0}
+
+--------------------------------------------------
+-- CREATE MOBILE BUTTON
+--------------------------------------------------
+local function createMobileButton()
+	if not UserInputService.TouchEnabled then return end
+	
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "FlyGui"
+	gui.ResetOnSpawn = false
+	gui.Parent = player:WaitForChild("PlayerGui")
+	
+	local button = Instance.new("TextButton")
+	button.Size = UDim2.new(0, 120, 0, 50)
+	button.Position = MOBILE_BUTTON_POSITION
+	button.Text = "FLY"
+	button.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+	button.TextColor3 = Color3.new(1,1,1)
+	button.Parent = gui
+	
+	button.MouseButton1Click:Connect(function()
+		flying = not flying
+		button.Text = flying and "STOP" or "FLY"
+	end)
+end
+
+--------------------------------------------------
+-- FLY FUNCTIONS
+--------------------------------------------------
+local function startFlying()
+	bodyVelocity = Instance.new("BodyVelocity")
+	bodyVelocity.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+	bodyVelocity.Velocity = Vector3.zero
+	bodyVelocity.Parent = root
+	
+	bodyGyro = Instance.new("BodyGyro")
+	bodyGyro.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+	bodyGyro.P = 9e4
+	bodyGyro.CFrame = root.CFrame
+	bodyGyro.Parent = root
+	
+	humanoid.PlatformStand = true
+end
+
+local function stopFlying()
+	if bodyVelocity then bodyVelocity:Destroy() end
+	if bodyGyro then bodyGyro:Destroy() end
+	humanoid.PlatformStand = false
+end
+
+--------------------------------------------------
+-- INPUT HANDLING (PC)
+--------------------------------------------------
+UserInputService.InputBegan:Connect(function(input, gpe)
+	if gpe then return end
+	
+	if input.KeyCode == Enum.KeyCode.W then control.F = 1 end
+	if input.KeyCode == Enum.KeyCode.S then control.B = -1 end
+	if input.KeyCode == Enum.KeyCode.A then control.L = -1 end
+	if input.KeyCode == Enum.KeyCode.D then control.R = 1 end
+	if input.KeyCode == Enum.KeyCode.Space then control.U = 1 end
+	if input.KeyCode == Enum.KeyCode.LeftControl then control.D = -1 end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.W then control.F = 0 end
+	if input.KeyCode == Enum.KeyCode.S then control.B = 0 end
+	if input.KeyCode == Enum.KeyCode.A then control.L = 0 end
+	if input.KeyCode == Enum.KeyCode.D then control.R = 0 end
+	if input.KeyCode == Enum.KeyCode.Space then control.U = 0 end
+	if input.KeyCode == Enum.KeyCode.LeftControl then control.D = 0 end
+end)
+
+--------------------------------------------------
+-- MAIN LOOP
+--------------------------------------------------
+RunService.RenderStepped:Connect(function()
+	if flying then
+		if not bodyVelocity then
+			startFlying()
+		end
+		
+		local moveDirection = (
+			camera.CFrame.LookVector * (control.F + control.B) +
+			camera.CFrame.RightVector * (control.R + control.L) +
+			Vector3.new(0, control.U + control.D, 0)
+		)
+		
+		bodyVelocity.Velocity = moveDirection * FLY_SPEED * CONTROL_MULTIPLIER
+		bodyGyro.CFrame = camera.CFrame
+	else
+		if bodyVelocity then
+			stopFlying()
+		end
+	end
+end)
+
+--------------------------------------------------
+-- CHARACTER RESET FIX
+--------------------------------------------------
+player.CharacterAdded:Connect(function(char)
+	character = char
+	humanoid = character:WaitForChild("Humanoid")
+	root = character:WaitForChild("HumanoidRootPart")
+	stopFlying()
+end)
+
+--------------------------------------------------
+createMobileButton()
